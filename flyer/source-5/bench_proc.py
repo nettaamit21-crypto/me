@@ -9,12 +9,12 @@ leg = Image.new("L", (W, H), 0); d = ImageDraw.Draw(leg)
 d.polygon([(569, 380), (718, 322), (717, 332), (713, 400), (703, 500), (699, 534), (569, 507)], fill=255)
 leg = np.asarray(leg.filter(ImageFilter.GaussianBlur(0.7))).astype(np.float32) / 255
 a = np.maximum(a, leg)
-# clip the smudge above the seat's top edge and past its far end
+# keep the model's outline along the seat's back edge (it follows the photo within ~1px up to x=640);
+# past the back-right corner, trim the background smudge above the seat's far end edge
 yy, xx = np.mgrid[0:H, 0:W]
-x0, y0, x1, y1 = 45.7, 418.6, 755.0, 300.0
-line_y = y0 + (xx - x0) * (y1 - y0) / (x1 - x0)
-a[(yy < line_y - 3)] = 0
-a[:, 762:] = 0
+end_y = 289 + (xx - 630) * (14 / 138)
+a[(xx > 630) & (yy < end_y - 1)] = 0
+a[:, 766:] = 0
 # near leg floor contact: nothing below its bottom edge (162,820)->(366,941)
 bot = 820 + (xx - 162) * (941 - 820) / (366 - 162)
 a[(yy > bot + 2) & (xx > 140) & (xx < 380)] = 0
