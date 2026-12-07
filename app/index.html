@@ -7642,13 +7642,25 @@
       c.p = p; c.d = d;
       return c;
     }
+    /* The farm's terms can change from a given month: settings.farm.changes = [{ from:"2026-12", rates:{...}, progRates:{ hosen:5 } }].
+       Months before the change keep the old rates, so past reconciliations stay as they were. */
+    function farmTermsAt(k){
+      var fs = S.settings.farm || {}, t = { rates:Object.assign({}, fs.rates || {}), prog:{} };
+      (fs.changes || []).filter(function(c){ return c && c.from && String(c.from) <= k; })
+        .sort(function(a, b){ return String(a.from).localeCompare(String(b.from)); })
+        .forEach(function(c){ Object.assign(t.rates, c.rates || {}); Object.assign(t.prog, c.progRates || {}); });
+      return t;
+    }
+    function progRateAt(p, k){ var t = farmTermsAt(k).prog; return t[p.id] !== undefined && t[p.id] !== "" ? n(t[p.id]) : n(p.farmRate); }
+    /* What the wood really costs per participant, for the forecast. The farm is billed woodPerPerson. */
+    function woodCostOf(p){ return p.woodCost !== undefined && p.woodCost !== "" && p.woodCost !== null ? n(p.woodCost) : n(p.woodPerPerson); }
     function farmCalc(m){
-      var st = S.settings, rates = st.farm.rates || {}, k = m.key;
+      var st = S.settings, k = m.key, rates = farmTermsAt(k).rates;
       var calcs = progsFor(m, k).map(function(p){ return progCalc(p, m, k); });
       var toMe = [];
       calcs.forEach(function(c){
         if (c.p.viaFarm === false || !(c.pre > 0 || c.rows.length)) return;
-        toMe.push({ id:"p-" + c.p.id, name:(c.p.type === "group" ? "פעילות " : "") + progShort(c.p), amount:c.pre, rate:n(c.p.farmRate), auto:true });
+        toMe.push({ id:"p-" + c.p.id, name:(c.p.type === "group" ? "פעילות " : "") + progShort(c.p), amount:c.pre, rate:progRateAt(c.p, k), auto:true });
       });
       m.farm.toMe.forEach(function(l){
         var rate = l.rate === "" || l.rate == null ? n(rates[l.kind || "other"]) : n(l.rate);
@@ -7858,12 +7870,12 @@
         if (!pl.length) return;
         var p = c.p, base = n(p.labor) + n(p.upkeep) + n(p.wear), amt = 0, wood = 0;
         pl.forEach(function(r){
-          var fixed = r.s.price !== "" && r.s.price != null, w = fixed ? 0 : Math.min(n(p.maxBill) || 99, r.agreed) * n(p.woodPerPerson);
-          amt += fixed ? n(r.s.price) : base + w; wood += w;
+          var fixed = r.s.price !== "" && r.s.price != null, ppl = Math.min(n(p.maxBill) || 99, r.agreed), w = fixed ? 0 : ppl * n(p.woodPerPerson);
+          amt += fixed ? n(r.s.price) : base + w; wood += fixed ? 0 : ppl * woodCostOf(p);
         });
-        var sh = progShort(p);
+        var sh = progShort(p), pr = progRateAt(p, k);
         out.recurringIncome.push(atDate(line("plan-" + p.id, sh + " · " + plural(pl.length, "מפגש מתוכנן אחד", "מפגשים מתוכננים") + " (צפי)", r2(amt), pl.length), settle.inDate));
-        if (n(p.farmRate)) out.recurringExpenses.push(toFarm(line("plan-pct-" + p.id, n(p.farmRate) + "% מהמפגשים המתוכננים של " + sh + " (צפי)", r2(amt * n(p.farmRate) / 100))));
+        if (pr) out.recurringExpenses.push(toFarm(line("plan-pct-" + p.id, pr + "% מהמפגשים המתוכננים של " + sh + " (צפי)", r2(amt * pr / 100))));
         if (wood) out.oneTimeExpenses.push(toFarm(line("plan-wood-" + p.id, "עץ למפגשים המתוכננים של " + sh + " (צפי)", r2(wood))));
       });
       (m.workshops || []).forEach(function(w){
@@ -8409,7 +8421,7 @@
           : '<span class="inline-group"><span class="cap muted">או סה״כ</span><span class="muted mono">₪</span>' + inp(b + "amount", o.amount, { cls:"m-field mono m-wide", ph:"0", im:"decimal", num:true, label:"סכום כולל לפני מע״מ", dir:"ltr" }) + "</span>") +
         '<span class="small muted">לפני מע״מ</span>' +
         (isFarmClient(o.client) ? (function(){
-          var r = S.settings.farm.rates || {};
+          var r = farmTermsAt(o.billMonth || mk(today())).rates;
           return '<span class="inline-group"><span class="cap muted">נמכר</span>' + sel(b + "via", orderKind(o) === "farmwork" ? "farm" : "shop",
             [["farm", "לחווה · " + n(r.farmwork) + "%"], ["shop", "דרך החנות · " + n(r.shop) + "%"]], { cls:"row-select", label:"איך זה נמכר" }) + "</span>";
         })() : "") +
