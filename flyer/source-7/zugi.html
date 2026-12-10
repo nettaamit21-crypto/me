@@ -1,0 +1,94 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css">
+<style>
+  @font-face { font-family: 'David Libre'; src: url('DavidLibre-400-hebrew.woff2') format('woff2'); font-weight: 400; unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+FB1D-FB4F; }
+  @font-face { font-family: 'David Libre'; src: url('DavidLibre-400-latin.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'David Libre'; src: url('DavidLibre-500-hebrew.woff2') format('woff2'); font-weight: 500; unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+FB1D-FB4F; }
+  @font-face { font-family: 'David Libre'; src: url('DavidLibre-500-latin.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'David Libre'; src: url('DavidLibre-700-hebrew.woff2') format('woff2'); font-weight: 700; unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+FB1D-FB4F; }
+  @font-face { font-family: 'David Libre'; src: url('DavidLibre-700-latin.woff2') format('woff2'); font-weight: 700; }
+  .page { background: url('bg.png') 0 0 / 1132px 1600px no-repeat; }
+  .abs { position: absolute; }
+  .t { font-family: 'David Libre', serif; color: rgb(64,67,31); }
+  .olive { left: 401px; top: 30px; width: 330px; }
+  .title { top: 150px; font-family: 'Frank Ruhl Libre', serif; font-weight: 900; font-size: 150px; color: rgb(66,70,33); letter-spacing: .01em; }
+  .sub { top: 335px; font-size: 40px; font-weight: 500; color: rgb(85,83,53); }
+
+  /* Amit band */
+  .band { left: 136px; top: 408px; width: 860px; height: 128px; border-radius: 30px; background: rgb(70,74,37);
+          box-shadow: 0 4px 14px rgba(60,50,30,.22), inset 0 0 0 1px rgba(255,255,255,.06); }
+  .new { left: 902px; top: 390px; width: 120px; height: 46px; border-radius: 23px; background: rgb(214,140,58);
+         box-shadow: 0 2px 8px rgba(60,50,30,.25); }
+  .newt { left: 902px; width: 120px; top: 396px; font-size: 30px; font-weight: 700; color: #FFF8EC; }
+  .b1 { top: 424px; font-size: 48px; font-weight: 700; color: rgb(248,247,229); }
+  .b2 { top: 484px; font-size: 32px; font-weight: 500; color: rgb(232,230,205); }
+
+  /* centred text block, lamp faded half behind it */
+  .col { left: 0; width: 1132px; text-shadow: 0 0 16px rgba(245,235,219,1), 0 0 6px rgba(245,235,219,.95), 0 0 2px rgba(245,235,219,.9); }
+  .h1 { top: 568px; font-size: 56px; font-weight: 700; }
+  .h2 { top: 630px; font-size: 56px; font-weight: 700; }
+  .rule { left: 506px; top: 708px; width: 120px; height: 2px; background: rgba(64,67,31,.45); }
+  .p { font-size: 33px; color: rgb(66,66,42); }
+  .p1 { top: 732px; } .p2 { top: 775px; } .p3 { top: 818px; } .p4 { top: 861px; }
+  .incl { top: 912px; font-size: 27px; color: rgb(85,83,53); }
+  .glow { left: 420px; top: 470px; width: 700px; height: 700px; border-radius: 50%;
+          background: radial-gradient(circle, rgba(255,200,105,.5) 0%, rgba(255,210,135,.28) 26%, rgba(255,224,175,.1) 48%, rgba(255,235,200,0) 68%); }
+  .lamp { left: 650px; top: 548px; height: 740px; opacity: .6; }
+  .lampshadow { left: 845px; top: 1276px; width: 150px; height: 24px; border-radius: 50%; background: radial-gradient(ellipse, rgba(70,55,30,.26), rgba(70,55,30,0) 70%); }
+  .gifttag { left: 296px; top: 958px; width: 540px; height: 46px; border-radius: 23px; background: rgba(255,250,240,.7); border: 1.5px solid rgba(64,67,31,.4); }
+  .gift { top: 968px; font-size: 29px; font-weight: 700; text-shadow: none; }
+  .cars { left: 560px; top: 1040px; width: 190px; height: 224px; object-fit: cover; border: 6px solid #FBF7EE; border-radius: 101px 101px 0 0; box-shadow: 0 3px 12px rgba(60,50,30,.2); }
+  .bench { left: 196px; top: 1034px; width: 290px; }
+  .bshadow1 { left: 213px; top: 1275px; width: 148px; height: 20px; border-radius: 50%; background: radial-gradient(ellipse, rgba(70,55,30,.32), rgba(70,55,30,0) 70%); }
+  .bshadow2 { left: 396px; top: 1137px; width: 84px; height: 14px; border-radius: 50%; background: radial-gradient(ellipse, rgba(70,55,30,.25), rgba(70,55,30,0) 70%); }
+  .capc { left: 535px; width: 252px; top: 1288px; font-size: 28px; }
+  .capb { left: 221px; width: 240px; top: 1288px; font-size: 28px; }
+  .capl { left: 790px; width: 260px; top: 1288px; font-size: 28px; }
+  .pillbg { left: 232px; top: 1356px; width: 668px; height: 70px; border-radius: 35px; background: rgb(70,74,37); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+  .pill { top: 1372px; font-size: 37px; font-weight: 700; color: rgb(248,247,229); }
+  .phone { top: 1438px; font-size: 72px; font-weight: 500; letter-spacing: .01em; }
+  .mail { top: 1518px; font-size: 26px; color: rgb(85,83,53); }
+  .foot { top: 1555px; font-size: 27px; letter-spacing: .03em; color: rgb(85,83,53); }
+  .qr { position: absolute; left: 44px; top: 1402px; width: 180px; height: 180px; border-radius: 10px; box-shadow: 0 0 0 1px rgba(64,67,31,.18); }
+  .qrcap { position: absolute; left: 34px; width: 200px; top: 1376px; text-align: center; font-family: 'David Libre', serif; font-size: 19px; color: rgb(64,67,31); }
+</style></head><body><div class="page">
+  <img class="abs olive" src="olive.png" alt="">
+  <div class="t title">בונים בשניים</div>
+  <div class="t sub">סדנאות זוגיות בנגרייה בחוות רום, הר כמון</div>
+
+  <div class="abs glow"></div>
+  <div class="abs lampshadow"></div>
+  <img class="abs lamp" src="lamp.png" alt="">
+
+  <div class="abs band"></div>
+  <div class="t col b1" style="text-shadow:none">התחלנו לקבל דרך תכנית עמית</div>
+  <div class="t col b2" style="text-shadow:none">לכל המילואימניקים והמילואימניקיות</div>
+  <div class="abs new"></div>
+  <div class="t newt">חדש!</div>
+
+  <div class="t col h1">שלוש שעות רק לשניכם</div>
+  <div class="t col h2">מול הנוף של הר כמון</div>
+  <div class="abs rule"></div>
+  <div class="t col p p1">בוחרים מה לבנות: מנורה מענף זית</div>
+  <div class="t col p p2">ובסיס אבן, מדף תבלינים או אדנית.</div>
+  <div class="t col p p3">אתם מרכיבים, משייפים וצובעים,</div>
+  <div class="t col p p4">ויוצאים הביתה עם משהו שבניתם יחד.</div>
+  <div class="t col incl">כולל חומרים, כלים, הדרכה וקפה · אין צורך בניסיון</div>
+
+  <div class="abs gifttag"></div>
+  <div class="t col gift">אפשר גם לתת את הסדנה במתנה לזוג חברים</div>
+
+  <img class="abs cars" src="cars.jpg" alt="">
+  <div class="abs bshadow1"></div><div class="abs bshadow2"></div>
+  <img class="abs bench" src="bench.png" alt="">
+  <div class="t capc">צעצועי עץ לילדים</div>
+  <div class="t capb">שרפרף לבית</div>
+  <div class="t capl">מנורה מענף זית</div>
+
+  <div class="abs pillbg"></div>
+  <div class="t pill">לפרטים נוספים: נטע עמית</div>
+  <div class="t phone"><span class="ltr">052-8666104</span></div>
+  <div class="t mail"><span class="ltr">nettaamit21@gmail.com</span></div>
+  <div class="t foot">חוות רום · הר כמון, הגליל · <span class="ltr">havatrom.co.il</span></div>
+  <img class="qr" src="qr_green.png" alt="">
+  <div class="qrcap">סרקו לוואטסאפ</div>
+</div></body></html>
