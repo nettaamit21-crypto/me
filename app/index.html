@@ -435,6 +435,7 @@
   .m-inv-mtab table{ width:100%; border-collapse:collapse; font-size:0.86rem; min-width:420px; }
   .m-inv-mtab th, .m-inv-mtab td{ text-align:start; padding:8px 6px; border-bottom:1px solid var(--border); white-space:nowrap; }
   .m-inv-mtab thead th{ font-size:0.74rem; color:var(--muted); font-weight:600; }
+  .m-inv-mtab tr.on th, .m-inv-mtab tr.on td{ background:var(--paper); }
   .m-linkbtn{ background:none; border:0; padding:0; font:inherit; font-weight:600; color:inherit; text-decoration:underline; text-decoration-color:var(--brass); text-underline-offset:3px; cursor:pointer; }
   .m-inv-job{ display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--muted); margin:-2px 0 12px; }
   .m-spin{ width:14px; height:14px; border-radius:50%; border:2px solid var(--border); border-top-color:var(--brass); animation:m-spin 0.9s linear infinite; }
@@ -8469,13 +8470,23 @@
     function invInPeriod(d, p){
       if (p === "all") return true;
       if (p === "none") return !isDay(d.date);
-      if (/^m:/.test(p)) return isDay(d.date) && d.date.slice(0, 7) === p.slice(2);
+      if (/^m:/.test(p)) return invMonthKey(d) === p.slice(2);
       return vatPeriod(d.date) === p;
     }
     /* A scope is "all", "none", a VAT period ("2026-11" = Nov–Dec) or one month ("m:2026-11"). */
     function invScopeName(p){ return p === "all" ? "כל התקופות" : p === "none" ? "בלי תאריך" : /^m:/.test(p) ? monthLabel(p.slice(2)) : "מע״מ " + periodLabel(p); }
     function invPeriodMonths(p){ var m = +p.slice(5, 7) + 1; return [p, p.slice(0, 5) + (m < 10 ? "0" : "") + m]; }
-    function invMonthKey(d){ return isDay(d.date) ? d.date.slice(0, 7) : ""; }
+    /* The month a document belongs to: the month it says it is for ("התחשבנות ספטמבר"), else the month of its date.
+       The VAT period always follows the document's own date. */
+    function isMonth(s){ return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(s || "")); }
+    function invMonthKey(d){ return isMonth(d.month) ? d.month : isDay(d.date) ? d.date.slice(0, 7) : ""; }
+    function invOtherMonth(d){ return isMonth(d.month) && isDay(d.date) && d.month !== d.date.slice(0, 7); }
+    function invMonthRange(){
+      var lo = "2026-09", hi = mk(today());
+      allInv().forEach(function(d){ var k = invMonthKey(d); if (k && k < lo) lo = k; if (k && k > hi) hi = k; });
+      var out = []; for (var m = hi, i = 0; m >= lo && i < 60; m = shiftMonth(m, -1), i++) out.push(m);
+      return out;
+    }
     function invMonthsOf(list){ var o = {}; list.forEach(function(d){ var k = invMonthKey(d); if (k) o[k] = 1; }); return Object.keys(o).sort(); }
     function invFolder(d){ var k = invMonthKey(d); return k ? k + " " + monthName(k) : "בלי תאריך"; }
     function invSumTotal(l){ return r2(l.filter(invCounted).reduce(function(a, d){ return a + invTotal(d); }, 0)); }
@@ -8492,7 +8503,7 @@
     function invFileUrl(f){ return f && (/^\/_blob\//.test(f.url || "") || /^https:\/\//.test(f.url || "")) ? f.url : f && f.id ? "/_blob/" + f.id : ""; }
 
     function invRow(d){
-      var st = invState(d), meta = [INV_TYPES[d.type] + (d.number ? " " + d.number : ""), d.desc, d.dir === "out" && d.cat ? (d.cat === "mat" ? "" : d.cat + ". ") + catName(d.cat) : ""].filter(Boolean).join(" · ");
+      var st = invState(d), meta = [INV_TYPES[d.type] + (d.number ? " " + d.number : ""), invOtherMonth(d) ? "שייך ל" + monthLabel(d.month) : "", d.desc, d.dir === "out" && d.cat ? (d.cat === "mat" ? "" : d.cat + ". ") + catName(d.cat) : ""].filter(Boolean).join(" · ");
       var tot = invTotal(d), sign = d.dir === "in" ? "" : "−";
       return '<div class="row m-inv' + (d.pays ? " m-ro" : "") + '" data-k="inv-' + esc(d.id) + '">' +
         '<span class="m-inv-date mono">' + (isDay(d.date) ? esc(dm(d.date)) : "?") + "</span>" +
@@ -8516,35 +8527,32 @@
     }
     function vBook(){
       var u = S.invUi, all = allInv(), periods = invPeriods();
-      var okScope = u.period === "all" || u.period === "none" || periods.indexOf(u.period) >= 0 || (/^m:\d{4}-\d{2}$/.test(u.period) && periods.indexOf(vatPeriod(u.period.slice(2) + "-01")) >= 0);
-      if (!okScope) u.period = periods[0];
-      var curM = mk(today());
+      var monthsAll = invMonthRange();
+      var okScope = u.period === "all" || u.period === "none" || periods.indexOf(u.period) >= 0 || (/^m:/.test(u.period) && monthsAll.indexOf(u.period.slice(2)) >= 0);
+      if (!okScope) u.period = "m:" + monthsAll[0];
       var inP = all.filter(function(d){ return invInPeriod(d, u.period); });
       var s = invSums(inP), vatDue = r2(s.inVat - s.outVat);
       var openOut = all.filter(function(d){ return d.dir !== "in" && invOpen(d); }).sort(function(a, b){ return String(a.due || a.date || "9").localeCompare(String(b.due || b.date || "9")); });
       var openIn = all.filter(function(d){ return d.dir === "in" && invOpen(d); }).sort(function(a, b){ return String(a.due || a.date || "9").localeCompare(String(b.due || b.date || "9")); });
       var sumT = function(l){ return r2(l.reduce(function(a, d){ return a + invTotal(d); }, 0)); };
-      var pOpts = [["all", "כל התקופות"]];
-      periods.forEach(function(p){
-        pOpts.push([p, "מע״מ " + periodLabel(p)]);
-        invPeriodMonths(p).slice().reverse().forEach(function(m){ if (m <= curM) pOpts.push(["m:" + m, "\u00a0\u00a0\u00a0" + monthLabel(m)]); });
-      });
+      var pOpts = [["all", "כל החודשים"]].concat(monthsAll.map(function(m){ return ["m:" + m, monthLabel(m)]; }))
+        .concat(periods.map(function(p){ return [p, "דוח מע״מ " + periodLabel(p) + " (לפי תאריך המסמך)"]; }));
       if (all.some(function(d){ return !isDay(d.date); })) pOpts.push(["none", "בלי תאריך"]);
       var h = invUploadBar();
-      h += '<div class="m-inv-filters">' + sel("iu:period", u.period, pOpts, { cls:"row-select", label:"תקופה או חודש" }) +
+      h += '<div class="m-inv-filters">' + sel("iu:period", u.period, pOpts, { cls:"row-select", label:"חודש או דוח מע״מ" }) +
         '<div class="m-seg" role="group" aria-label="הכנסות או הוצאות">' + [["all","הכל"],["out","הוצאות"],["in","הכנסות"]].map(function(x){ return '<button type="button" data-mact="invUi" data-id="dir" data-arg="' + x[0] + '" aria-pressed="' + (u.dir === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
         '<div class="m-seg" role="group" aria-label="סינון">' + [["all","הכל"],["open","לא שולם"],["check","לבדוק"],["nocpa","לא נשלח לרו״ח"]].map(function(x){ return '<button type="button" data-mact="invUi" data-id="f" data-arg="' + x[0] + '" aria-pressed="' + (u.f === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div></div>";
       h += '<div class="cards">' +
         '<div class="card" style="border-inline-start:4px solid var(--pine);"><div class="card-label">הכנסות, לפני מע״מ</div><div class="card-value mono" style="color:var(--pine);">' + esc(ils(s.inNet)) + '</div><div class="card-delta">מע״מ עסקאות ' + esc(ils(s.inVat, true)) + "</div></div>" +
         '<div class="card" style="border-inline-start:4px solid var(--rust);"><div class="card-label">הוצאות, לפני מע״מ</div><div class="card-value mono" style="color:var(--rust);">' + esc(ils(s.outNet)) + '</div><div class="card-delta">מע״מ תשומות ' + esc(ils(s.outVat, true)) + " (רק מחשבוניות מס)</div></div>" +
         '<div class="card" style="border-inline-start:4px solid var(--brass);"><div class="card-label">' + (vatDue >= 0 ? "מע״מ לתשלום, בערך" : "מע״מ להחזר, בערך") + '</div><div class="card-value mono">' + esc(ils(Math.abs(vatDue))) + '</div><div class="card-delta">' + esc(u.period === "all" ? "בכל התקופות" : invScopeName(u.period)) + " · שושי קובעת מה מוכר</div></div></div>";
-      var scopeMonths = u.period === "all" ? invMonthsOf(all) : /^m:/.test(u.period) || u.period === "none" ? [] : invPeriodMonths(u.period).filter(function(m){ return m <= curM; });
+      var scopeMonths = invMonthsOf(all), curScopeM = /^m:/.test(u.period) ? u.period.slice(2) : "";
       if (scopeMonths.length){
-        h += '<div class="panel" data-k="inv-months"><div class="panel-head"><div><h4>לפי חודש</h4><div class="panel-sub">כל מסמך נכנס לחודש של התאריך שעליו · סכומים לפני מע״מ · לחיצה על חודש מציגה רק אותו</div></div></div>' +
+        h += '<div class="panel" data-k="inv-months"><div class="panel-head"><div><h4>לפי חודש</h4><div class="panel-sub">כל מסמך נכנס לחודש שכתוב עליו (למשל ״התחשבנות ספטמבר״), ואם לא כתוב, לחודש של התאריך · סכומים לפני מע״מ · לחיצה על חודש מציגה רק אותו</div></div></div>' +
           '<div class="m-inv-mtab"><table><thead><tr><th scope="col">חודש</th><th scope="col">הכנסות</th><th scope="col">הוצאות</th><th scope="col">נשאר</th><th scope="col">מסמכים</th></tr></thead><tbody>' +
           scopeMonths.slice().reverse().map(function(m){
             var ml = all.filter(function(d){ return invMonthKey(d) === m; }), ms = invSums(ml), left = r2(ms.inNet - ms.outNet), chk = ml.filter(function(d){ return d.check || d.nodoc; }).length;
-            return '<tr data-k="im-' + m + '"><th scope="row"><button type="button" class="m-linkbtn" data-mact="invUi" data-id="period" data-arg="m:' + m + '">' + esc(monthLabel(m)) + "</button></th>" +
+            return '<tr data-k="im-' + m + '"' + (m === curScopeM ? ' class="on" aria-current="true"' : "") + '><th scope="row"><button type="button" class="m-linkbtn" data-mact="invUi" data-id="period" data-arg="' + (m === curScopeM ? "all" : "m:" + m) + '">' + esc(monthLabel(m)) + "</button></th>" +
               '<td class="mono" style="color:var(--pine);">' + esc(ils(ms.inNet)) + '</td><td class="mono" style="color:var(--rust);">' + esc(ils(ms.outNet)) + "</td>" +
               '<td class="mono"><b>' + esc(ils(left)) + '</b></td><td class="mono">' + ml.length + (chk ? ' <span class="badge badge-brass">' + chk + " לבדוק</span>" : "") + "</td></tr>";
           }).join("") + "</tbody></table></div></div>";
@@ -8565,7 +8573,7 @@
         if (u.f === "check") return d.check || d.nodoc;
         if (u.f === "nocpa") return !d.cpa;
         return true;
-      }).sort(function(a, b){ return String(b.date || "").localeCompare(String(a.date || "")) || String(b.created || "").localeCompare(String(a.created || "")); });
+      }).sort(function(a, b){ return invMonthKey(b).localeCompare(invMonthKey(a)) || String(b.date || "").localeCompare(String(a.date || "")) || String(b.created || "").localeCompare(String(a.created || "")); });
       var periodName = invScopeName(u.period), rowsH = "", lastM = null;
       list.forEach(function(d){
         var k = invMonthKey(d);
@@ -8597,8 +8605,10 @@
       body += '<div class="calc-grid">' +
         fld(out ? "ספק" : "לקוח", inp(b + "party", d.party, { id:"m-inv-party", ph: out ? "מי הוציא את המסמך" : "למי הוצאת" }), null, "m-inv-party") +
         fld("סוג המסמך", sel(b + "type", d.type, Object.keys(INV_TYPES).map(function(k){ return [k, INV_TYPES[k]]; }), { id:"m-inv-type" }), null, "m-inv-type") +
-        fld("תאריך המסמך", inp(b + "date", d.date, { type:"date", id:"m-inv-date" }), [d.dateSeen ? "בקובץ כתוב: " + d.dateSeen : "", isDay(d.date) ? "נכנס ל" + monthLabel(d.date.slice(0, 7)) + " · מע״מ " + periodLabel(vatPeriod(d.date)) : ""].filter(Boolean).join(" · ") || null, "m-inv-date") +
+        fld("תאריך המסמך", inp(b + "date", d.date, { type:"date", id:"m-inv-date" }), [d.dateSeen ? "בקובץ כתוב: " + d.dateSeen : "", isDay(d.date) ? "דוח מע״מ " + periodLabel(vatPeriod(d.date)) : ""].filter(Boolean).join(" · ") || null, "m-inv-date") +
         fld("מספר המסמך", inp(b + "number", d.number, { id:"m-inv-number", dir:"ltr", im:"numeric" }), null, "m-inv-number") +
+        fld("שייך לחודש", sel(b + "month", isMonth(d.month) ? d.month : "", [["", "לפי תאריך המסמך" + (isDay(d.date) ? " (" + monthLabel(d.date.slice(0, 7)) + ")" : "")]].concat(invMonthRange().map(function(m){ return [m, monthLabel(m)]; })), { id:"m-inv-month" }),
+          d.monthSeen ? "במסמך כתוב: " + d.monthSeen : "כשהמסמך הוא על חודש אחר, למשל ״התחשבנות ספטמבר״ שהוצאה בנובמבר", "m-inv-month", true) +
         fld("על מה", inp(b + "desc", d.desc, { id:"m-inv-desc", ph: out ? "למשל: דלק, ברגים, דיקט בירץ׳" : "למשל: סדנה זוגית" }), null, "m-inv-desc", true) +
         (out ? fld("סוג ההוצאה (לפי הרשימה של רו״ח)", sel(b + "cat", d.cat, [["", "לבחור…"]].concat(EXP_CATS.map(function(x){ return [x[0], (x[0] === "mat" ? "" : x[0] + ". ") + x[1]]; })), { id:"m-inv-cat" }), null, "m-inv-cat", true) : "") +
         fld("לפני מע״מ (₪)", inp(b + "net", d.net, { id:"m-inv-net", im:"decimal", num:true, dir:"ltr" }), null, "m-inv-net") +
@@ -8713,8 +8723,9 @@
       return "לפניך תמונה של מסמך מעסק בישראל: חשבונית, קבלה, חשבון עסקה, דרישת תשלום או הודעת חוב.\n" +
         "העסק שלנו: " + me + ", נגר, עוסק מורשה. אם המסמך הוצא על ידי העסק שלנו, זו הכנסה (dir \"in\") ו־party הוא הלקוח. אחרת זו הוצאה (dir \"out\") ו־party הוא העסק שהוציא את המסמך.\n" +
         "להחזיר JSON בלבד, בצורה הזו:\n" +
-        "{\"dir\":\"out\",\"type\":\"invoice\",\"date\":\"YYYY-MM-DD\",\"dateText\":\"\",\"party\":\"\",\"number\":\"\",\"desc\":\"\",\"currency\":\"ILS\",\"net\":0,\"vat\":0,\"total\":0,\"cat\":\"\",\"paid\":true,\"due\":\"\",\"sure\":true}\n" +
+        "{\"dir\":\"out\",\"type\":\"invoice\",\"date\":\"YYYY-MM-DD\",\"dateText\":\"\",\"month\":null,\"monthText\":\"\",\"party\":\"\",\"number\":\"\",\"desc\":\"\",\"currency\":\"ILS\",\"net\":0,\"vat\":0,\"total\":0,\"cat\":\"\",\"paid\":true,\"due\":\"\",\"sure\":true}\n" +
         "date: תאריך המסמך עצמו, כלומר תאריך ההפקה של החשבונית או הקבלה. לא תאריך הדפסה, לא מועד תשלום ולא תאריך אספקה. בישראל כותבים יום/חודש/שנה, כך ש־05/11/26 הוא 5 בנובמבר 2026. במסמך באנגלית מחו״ל הסדר יכול להיות חודש/יום, אז אם שם החודש כתוב, לפי השם. להחזיר YYYY-MM-DD. dateText: התאריך בדיוק כפי שהוא כתוב במסמך. אם אין תאריך ברור: date null.\n" +
+        "month: אם כתוב במסמך במפורש לאיזה חודש הוא שייך, למשל ״התחשבנות ספטמבר״, ״חשבון חודש אוקטובר״, ״התחשבנות 9.26״, ״עבור נובמבר 2026״, להחזיר את החודש הזה בצורה YYYY-MM (אם השנה לא כתובה, השנה שבה החודש הזה הכי קרוב לפני תאריך המסמך), ו־monthText את המילים בדיוק כפי שהן כתובות. אחרת month null. תקופת חיוב של חשבון שוטף (טלפון, חשמל, מנוי) או מועד תשלום הם לא month.\n" +
         "party: שם העסק כפי שהוא כתוב במסמך (לא מספר עוסק). currency: ILS כשהסכומים בשקלים, אחרת קוד המטבע (USD, EUR, AUD), והסכומים במטבע הזה.\n" +
         "type: invoice = חשבונית מס, invrec = חשבונית מס/קבלה, receipt = קבלה בלבד, deal = חשבון עסקה, demand = דרישת תשלום או הודעת חוב, credit = חשבונית זיכוי, other = משהו אחר.\n" +
         "desc: תיאור קצר בעברית של מה נקנה או נמכר. number: מספר המסמך כפי שמופיע.\n" +
@@ -8735,6 +8746,10 @@
         notes.push("הסכום במסמך במטבע זר" + (amt != null ? ": " + amt + " " + cur.slice(0, 5) : "") + ". את הסכום בשקלים לוקחים מפירוט האשראי.");
       } else ["net", "vat", "total"].forEach(function(k){ var x = num(v[k]); if (x != null) d[k] = x; });
       if (v.dateText != null && String(v.dateText).trim()) d.dateSeen = String(v.dateText).trim().slice(0, 40);
+      if (isMonth(v.month) && v.month <= mk(today())){
+        d.month = v.month;
+        if (v.monthText != null && String(v.monthText).trim()) d.monthSeen = String(v.monthText).trim().slice(0, 60);
+      }
       if (isDay(v.date)){
         if (v.date > today()) notes.push("התאריך שנקרא (" + dmy(v.date) + ") עוד לא הגיע. אולי היום והחודש התחלפו, כדאי לבדוק מול הקובץ.");
         else if (v.date < "2025-01-01") notes.push("התאריך שנקרא (" + dmy(v.date) + ") ישן מאוד. כדאי לבדוק מול הקובץ.");
@@ -8772,25 +8787,25 @@
       var ext = (String(f.name || "").match(/\.[A-Za-z0-9]{2,5}$/) || [/pdf/.test(f.type || "") ? ".pdf" : /png/.test(f.type || "") ? ".png" : ".jpg"])[0];
       return safeName((d.date || "בלי-תאריך") + " " + (d.dir === "in" ? "הכנסה" : "הוצאה") + " " + (d.party || "") + (d.number ? " " + d.number : "")) + (total > 1 ? " (" + (i + 1) + ")" : "") + ext;
     }
-    function invList(p){ return allInv().filter(function(d){ return invInPeriod(d, p); }).sort(function(a, b){ return String(a.date || "").localeCompare(String(b.date || "")) || (a.dir === b.dir ? 0 : a.dir === "in" ? -1 : 1); }); }
+    function invList(p){ return allInv().filter(function(d){ return invInPeriod(d, p); }).sort(function(a, b){ return (invMonthKey(a) || "9").localeCompare(invMonthKey(b) || "9") || String(a.date || "").localeCompare(String(b.date || "")) || (a.dir === b.dir ? 0 : a.dir === "in" ? -1 : 1); }); }
     function invSheets(p){
       var list = invList(p), s = invSums(list), who = (state.business && state.business.name) || (S.settings.biz && S.settings.biz.owner) || "";
       var title = (who ? who + " · " : "") + "מסמכים לרו״ח · " + (p === "all" || p === "none" || /^m:/.test(p) ? invScopeName(p) : "תקופת מע״מ " + periodLabel(p));
-      var head = ["חודש","תאריך","הכנסה / הוצאה","ספק / לקוח","סוג מסמך","מספר","תיאור","מס״ד הוצאה","סוג ההוצאה","לפני מע״מ","מע״מ","סה״כ","מע״מ לקיזוז","מצב תשלום","תאריך תשלום","לתשלום עד","נשלח לרו״ח","קובץ","הערה"];
+      var head = ["חודש","תאריך","דוח מע״מ","הכנסה / הוצאה","ספק / לקוח","סוג מסמך","מספר","תיאור","מס״ד הוצאה","סוג ההוצאה","לפני מע״מ","מע״מ","סה״כ","מע״מ לקיזוז","מצב תשלום","תאריך תשלום","לתשלום עד","נשלח לרו״ח","קובץ","הערה"];
       var rows = [[{ v:title, s:2 }], [{ v:"הופק " + dmy(today()) + " מפנקס בית המלאכה. קבלה על מסמך שכבר ברשימה לא נספרת פעמיים.", s:8 }], [], head.map(function(x){ return { v:x, s:4 }; })];
       list.forEach(function(d){
         var files = d.files || [];
-        rows.push([invMonthKey(d) ? monthLabel(invMonthKey(d)) : "בלי תאריך", d.date ? dmy(d.date) : "", d.dir === "in" ? "הכנסה" : "הוצאה", d.party || "", INV_TYPES[d.type] || "", d.number || "", d.desc || "",
+        rows.push([invMonthKey(d) ? monthLabel(invMonthKey(d)) : "בלי תאריך", d.date ? dmy(d.date) : "", isDay(d.date) ? periodLabel(vatPeriod(d.date)) : "", d.dir === "in" ? "הכנסה" : "הוצאה", d.party || "", INV_TYPES[d.type] || "", d.number || "", d.desc || "",
           d.dir === "in" || !d.cat || d.cat === "mat" ? "" : +d.cat, d.dir === "in" ? "" : catName(d.cat),
           invNet(d), invTax(d) ? invSign(d) * n(d.vat) : 0, invTotal(d), d.dir === "in" ? "" : invTax(d) && !d.nodoc ? "כן" : "לא",
           d.pays ? "קבלה על " + d.pays : invState(d).label + (d.nodoc ? " · חסר מסמך" : ""), d.paidDate ? dmy(d.paidDate) : "", d.due && d.pay !== "paid" ? dmy(d.due) : "",
           d.cpa ? dmy(d.cpa) : "", files.length ? files.map(function(f, i){ return invFileName(d, f, i, files.length); }).join(", ") : invGmail(d) ? "במייל" : "", d.note || ""].map(function(v, i){
-            return typeof v === "number" ? { v:v, s:i === 7 ? 7 : 3 } : { v:v, s:7 };
+            return typeof v === "number" ? { v:v, s:i === 8 ? 7 : 3 } : { v:v, s:7 };
           }));
       });
       var sum = [["", "", "", "", "", ""]];
-      var t1 = { name:"מסמכים", cols:[13,11,9,24,15,10,30,8,24,12,11,12,9,16,11,11,11,34,30], rows:rows.concat([[], [{ v:"סה״כ הכנסות", s:6 }, "", "", "", "", "", "", "", "", { v:s.inNet, s:5 }, { v:s.inVat, s:5 }, { v:r2(s.inNet + s.inVat), s:5 }],
-        [{ v:"סה״כ הוצאות", s:6 }, "", "", "", "", "", "", "", "", { v:s.outNet, s:5 }, { v:s.outVat, s:5 }, ""]]) };
+      var t1 = { name:"מסמכים", cols:[13,11,15,9,24,15,10,30,8,24,12,11,12,9,16,11,11,11,34,30], rows:rows.concat([[], [{ v:"סה״כ הכנסות", s:6 }, "", "", "", "", "", "", "", "", "", { v:s.inNet, s:5 }, { v:s.inVat, s:5 }, { v:r2(s.inNet + s.inVat), s:5 }],
+        [{ v:"סה״כ הוצאות", s:6 }, "", "", "", "", "", "", "", "", "", { v:s.outNet, s:5 }, { v:s.outVat, s:5 }, ""]]) };
       var byCat = {};
       list.filter(function(d){ return d.dir !== "in" && invCounted(d); }).forEach(function(d){ var k = d.cat || "?"; byCat[k] = byCat[k] || { net:0, vat:0, tot:0, n:0 }; byCat[k].net += invNet(d); byCat[k].vat += invVat(d); byCat[k].tot += invTotal(d); byCat[k].n++; });
       var crow = [[{ v:"סיכום הוצאות לפי סוג · " + (p === "all" || p === "none" || /^m:/.test(p) ? invScopeName(p) : periodLabel(p)), s:2 }], [], ["מס״ד","סוג ההוצאה","מסמכים","לפני מע״מ","מע״מ לקיזוז","סה״כ"].map(function(x){ return { v:x, s:4 }; })];
@@ -8800,7 +8815,7 @@
         [], [{ v:"ההערכה לא מחליפה את החישוב של רו״ח: יש הוצאות שמוכרות רק בחלקן (רכב, טלפון).", s:8 }]);
       /* By month: each document is counted in the month of the date printed on it. */
       var months = invMonthsOf(list), mrow = [[{ v:"הכנסות והוצאות לפי חודש · " + (p === "all" || p === "none" || /^m:/.test(p) ? invScopeName(p) : "תקופת מע״מ " + periodLabel(p)), s:2 }],
-        [{ v:"כל מסמך נספר בחודש של התאריך שכתוב עליו. סכומים לפני מע״מ. ״מגיע לי״ ו״לשלם״ הם מה שעוד פתוח מהחודש הזה.", s:8 }], [],
+        [{ v:"כל מסמך נספר בחודש שכתוב עליו (למשל ״התחשבנות ספטמבר״), ואם לא כתוב, בחודש של התאריך שלו. דוח המע״מ תמיד לפי תאריך המסמך. סכומים לפני מע״מ. ״מגיע לי״ ו״לשלם״ הם מה שעוד פתוח מהחודש הזה.", s:8 }], [],
         ["חודש","הכנסות","מע״מ עסקאות","הוצאות","מע״מ תשומות","נשאר לפני מע״מ","מע״מ, הערכה","מגיע לי","לשלם","מסמכים","לבדוק"].map(function(x){ return { v:x, s:4 }; })];
       var tot = { inNet:0, inVat:0, outNet:0, outVat:0, owed:0, due:0, n:0, chk:0 };
       months.forEach(function(m){
