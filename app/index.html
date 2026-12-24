@@ -436,6 +436,11 @@
   .m-inv-mtab th, .m-inv-mtab td{ text-align:start; padding:8px 6px; border-bottom:1px solid var(--border); white-space:nowrap; }
   .m-inv-mtab thead th{ font-size:0.74rem; color:var(--muted); font-weight:600; }
   .m-inv-mtab tr.on th, .m-inv-mtab tr.on td{ background:var(--paper); }
+  .m-cpa-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px; margin-top:10px; }
+  .m-cpa-box{ border:1px solid var(--border); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .m-cpa-box h5{ margin:0; font-size:1rem; }
+  .m-cpa-box .m-actions{ margin:0; }
+  .m-cpa-both{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px; font-size:0.82rem; color:var(--muted); }
   .m-linkbtn{ background:none; border:0; padding:0; font:inherit; font-weight:600; color:inherit; text-decoration:underline; text-decoration-color:var(--brass); text-underline-offset:3px; cursor:pointer; }
   .m-inv-job{ display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--muted); margin:-2px 0 12px; }
   .m-spin{ width:14px; height:14px; border-radius:50%; border:2px solid var(--border); border-top-color:var(--brass); animation:m-spin 0.9s linear infinite; }
@@ -8588,10 +8593,21 @@
       h += '<div class="panel"><div class="panel-head"><div><h4>' + esc(periodName) + '</h4><div class="panel-sub">' + esc(plural(list.length, "מסמך אחד", "מסמכים")) +
         (inP.length !== list.length ? " מתוך " + inP.length : "") + " · לחיצה על שורה פותחת את המסמך</div></div></div>" +
         '<div class="panel-rows">' + (list.length ? rowsH : '<p class="empty-note">' + (inP.length ? "אין כאן מסמכים בסינון הזה." : "עוד אין מסמכים בתקופה הזו.") + "</p>") + "</div></div>";
-      var cpa = S.settings.cpa || {}, notSent = inP.filter(function(d){ return !d.cpa && invCounted(d) || (!d.cpa && (d.files || []).length); }).length;
+      var cpa = S.settings.cpa || {}, notSentOf = function(l){ return l.filter(function(d){ return !d.cpa && invCounted(d) || (!d.cpa && (d.files || []).length); }).length; };
+      /* Two separate packages for the accountant: expenses and income, each with its own table, files and "sent" mark. */
+      var cpaBox = function(kind){
+        var l = inP.filter(function(d){ return kind === "in" ? d.dir === "in" : d.dir !== "in"; }), ks = invSums(l), ns = notSentOf(l), out = kind !== "in";
+        var line = l.length ? plural(l.length, "מסמך אחד", "מסמכים") + " · " + ils(out ? ks.outNet : ks.inNet) + " לפני מע״מ · " + (out ? "מע״מ לקיזוז " + ils(ks.outVat) : "מע״מ " + ils(ks.inVat)) : "אין " + invKindName(kind) + " בתקופה הזו";
+        return '<div class="m-cpa-box"><div><h5>' + esc(invKindName(kind)) + '</h5><div class="small muted" style="margin-top:3px;line-height:1.6;">' + esc(line) +
+          (l.length ? " · " + esc(ns ? plural(ns, "אחד עוד לא נשלח", "עוד לא נשלחו") : "הכל סומן שנשלח") : "") + "</div></div>" +
+          '<div class="m-actions">' + bt("⬇ אקסל " + invKindName(kind), "invXlsxK", { cls:"btn-primary", arg:kind + "|" + u.period, disabled:!l.length }) +
+          bt("⬇ אקסל וקבצים (zip)", "invZipK", { arg:kind + "|" + u.period, disabled:!l.length }) +
+          bt(S.armed === "invCpaK|" + kind + "|" + u.period ? "לחיצה נוספת מסמנת" : "✓ סימון שנשלחו", "invCpaK", { arg:kind + "|" + u.period, disabled:!ns }) + "</div></div>";
+      };
+      var notSent = notSentOf(inP);
       h += '<div class="panel" data-k="inv-cpa"><div class="panel-head"><div><h4>לשלוח לרו״ח</h4><div class="panel-sub">' + esc(periodName) + " · " + esc(notSent ? plural(notSent, "מסמך אחד עוד לא סומן שנשלח", "מסמכים עוד לא סומנו שנשלחו") : "הכל סומן שנשלח") + "</div></div></div>" +
-        '<div class="m-actions" style="margin-top:10px;">' + bt("⬇ אקסל: הכנסות והוצאות לפי חודש", "invXlsx", { cls:"btn-primary", arg:u.period }) + bt("⬇ אקסל וכל הקבצים, בתיקייה לכל חודש (zip)", "invZip", { arg:u.period }) +
-        bt("✓ סימון שהתקופה נשלחה", "invCpaAll", { arg:u.period }) + "</div>" +
+        '<div class="m-cpa-grid">' + cpaBox("out") + cpaBox("in") + "</div>" +
+        '<div class="m-cpa-both"><span>הכל יחד, לבקרה שלך:</span>' + bt("⬇ אקסל: הכנסות והוצאות לפי חודש", "invXlsx", { cls:"btn-sm", arg:u.period }) + bt("⬇ הכל עם הקבצים (zip)", "invZip", { cls:"btn-sm", arg:u.period }) + "</div>" +
         (cpa.email ? '<div class="small muted" style="margin-top:10px;line-height:1.7;">' + esc(cpa.name || "רו״ח") + ' עובדת עם Invoice Maven. אפשר להעלות שם את הקבצים מה־zip, או להעביר כל מסמך למייל <span class="mono" dir="ltr" style="user-select:all;">' + esc(cpa.email) + "</span> " +
           bt("העתקה", "invCopy", { cls:"btn-sm", arg:cpa.email }) + (cpa.wa ? " או בוואטסאפ למספר <span class=\"mono\" dir=\"ltr\" style=\"user-select:all;\">" + esc(cpa.wa) + "</span>" : "") + "</div>" : "") + "</div>";
       return h;
@@ -8866,6 +8882,105 @@
         var files = [{ name:"מסמכים לרו״ח " + invPeriodTag(p) + ".xlsx", data:new Uint8Array(r[0]) }].concat(r.slice(1).filter(Boolean));
         var failed = r.length - 1 - (files.length - 1);
         saveFile("מסמכים לרו״ח " + invPeriodTag(p) + ".zip", zipFiles(files, "application/zip"));
+        if (failed || missing) setTimeout(function(){ toast((failed ? failed + " קבצים לא ירדו. " : "") + (missing ? missing + " מסמכים בלי קובץ מצורף (חלקם במייל)." : "")); }, 1800);
+      });
+    }
+
+    /* Separate packages for the accountant: expenses only, or income only. */
+    function invKindName(kind){ return kind === "in" ? "הכנסות" : "הוצאות"; }
+    function invKindList(p, kind){ return invList(p).filter(function(d){ return kind === "in" ? d.dir === "in" : d.dir !== "in"; }); }
+    function invKindSheets(p, kind){
+      var out = kind !== "in", list = invKindList(p, kind), s = invSums(list), who = (state.business && state.business.name) || (S.settings.biz && S.settings.biz.owner) || "";
+      var scope = p === "all" || p === "none" || /^m:/.test(p) ? invScopeName(p) : "תקופת מע״מ " + periodLabel(p);
+      var title = (who ? who + " · " : "") + invKindName(kind) + " לרו״ח · " + scope;
+      var T = function(v){ return { v:v, s:7 }; }, N = function(v){ return { v:v, s:3 }; };
+      var head = ["חודש","תאריך","דוח מע״מ", out ? "ספק" : "לקוח","סוג מסמך","מספר","תיאור"].concat(out ? ["מס״ד הוצאה","סוג ההוצאה"] : [])
+        .concat(["לפני מע״מ","מע״מ","סה״כ"]).concat(out ? ["מע״מ לקיזוז"] : []).concat(["מצב תשלום", out ? "תאריך תשלום" : "תאריך קבלה", out ? "לתשלום עד" : "צפוי עד","נשלח לרו״ח","קובץ","הערה"]);
+      var rows = [[{ v:title, s:2 }], [{ v:"הופק " + dmy(today()) + " מפנקס בית המלאכה. קבלה על מסמך שכבר ברשימה לא נספרת פעמיים.", s:8 }], [], head.map(function(x){ return { v:x, s:4 }; })];
+      list.forEach(function(d){
+        var files = d.files || [];
+        var r = [T(invMonthKey(d) ? monthLabel(invMonthKey(d)) : "בלי תאריך"), T(d.date ? dmy(d.date) : ""), T(isDay(d.date) ? periodLabel(vatPeriod(d.date)) : ""), T(d.party || ""), T(INV_TYPES[d.type] || ""), T(d.number || ""), T(d.desc || "")];
+        if (out) r.push(!d.cat || d.cat === "mat" ? T("") : T(+d.cat), T(catName(d.cat)));
+        r.push(N(invNet(d)), N(invTax(d) ? invSign(d) * n(d.vat) : 0), N(invTotal(d)));
+        if (out) r.push(T(invTax(d) && !d.nodoc ? "כן" : "לא"));
+        r.push(T(d.pays ? "קבלה על " + d.pays : invState(d).label + (d.nodoc ? " · חסר מסמך" : "")), T(d.paidDate ? dmy(d.paidDate) : ""), T(d.due && d.pay !== "paid" ? dmy(d.due) : ""),
+          T(d.cpa ? dmy(d.cpa) : ""), T(files.length ? files.map(function(f, i){ return invFileName(d, f, i, files.length); }).join(", ") : invGmail(d) ? "במייל" : ""), T(d.note || ""));
+        rows.push(r);
+      });
+      var netAt = out ? 9 : 7, pad = function(k){ var a = []; for (var i = 1; i < k; i++) a.push(""); return a; };
+      rows.push([], [{ v:"סה״כ " + invKindName(kind), s:6 }].concat(pad(netAt)).concat([{ v:out ? s.outNet : s.inNet, s:5 }, { v:out ? s.outVat : s.inVat, s:5 }, { v:invSumTotal(list), s:5 }]));
+      var cols = out ? [13,11,15,24,15,12,30,8,24,12,11,12,9,16,11,11,11,34,30] : [13,11,15,24,15,12,30,12,11,12,16,11,11,11,34,30];
+      var sheets = [{ name:invKindName(kind), cols:cols, rows:rows }];
+      /* By month */
+      var months = invMonthsOf(list), mrow = [[{ v:invKindName(kind) + " לפי חודש · " + scope, s:2 }],
+        [{ v:"כל מסמך נספר בחודש שכתוב עליו (למשל ״התחשבנות ספטמבר״), ואם לא כתוב, בחודש של התאריך שלו. דוח המע״מ תמיד לפי תאריך המסמך.", s:8 }], [],
+        ["חודש", out ? "הוצאות לפני מע״מ" : "הכנסות לפני מע״מ", out ? "מע״מ תשומות" : "מע״מ עסקאות", "סה״כ", out ? "עוד לשלם" : "עוד מגיע לי", "מסמכים", "לבדוק"].map(function(x){ return { v:x, s:4 }; })];
+      var tot = { net:0, vat:0, all:0, open:0, n:0, chk:0 };
+      months.forEach(function(m){
+        var ml = list.filter(function(d){ return invMonthKey(d) === m; }), ms = invSums(ml);
+        var net = out ? ms.outNet : ms.inNet, vat = out ? ms.outVat : ms.inVat, all = invSumTotal(ml), open = invSumTotal(ml.filter(invOpen)), chk = ml.filter(function(d){ return d.check || d.nodoc; }).length;
+        mrow.push([T(monthLabel(m)), net, vat, all, open, T(ml.length), T(chk || "")]);
+        tot.net += net; tot.vat += vat; tot.all += all; tot.open += open; tot.n += ml.length; tot.chk += chk;
+      });
+      mrow.push([{ v:"סה״כ", s:6 }].concat([r2(tot.net), r2(tot.vat), r2(tot.all), r2(tot.open)].map(function(v){ return { v:v, s:5 }; })).concat([{ v:tot.n, s:6 }, { v:tot.chk || "", s:6 }]));
+      var undated = list.filter(function(d){ return !invMonthKey(d); }).length;
+      if (undated) mrow.push([], [{ v:plural(undated, "מסמך אחד בלי תאריך לא נכנס לאף חודש.", "מסמכים בלי תאריך לא נכנסו לאף חודש."), s:8 }]);
+      sheets.push({ name:"לפי חודש", cols:[22,16,14,14,14,10,8], rows:mrow });
+      if (out){
+        /* By expense type, with a column per month */
+        var byCat = {};
+        list.filter(invCounted).forEach(function(d){ var k = d.cat || "?"; byCat[k] = byCat[k] || { net:0, vat:0, tot:0, n:0 }; byCat[k].net += invNet(d); byCat[k].vat += invVat(d); byCat[k].tot += invTotal(d); byCat[k].n++; });
+        var cats = EXP_CATS.concat([["?", "בלי סוג, לסווג"]]).filter(function(c){ return byCat[c[0]]; });
+        var crow = [[{ v:"הוצאות לפי סוג · " + scope, s:2 }], [], ["מס״ד","סוג ההוצאה","מסמכים","לפני מע״מ","מע״מ לקיזוז","סה״כ"].concat(months.length > 1 ? months.map(monthLabel) : []).map(function(x){ return { v:x, s:4 }; })];
+        cats.forEach(function(c){
+          var x = byCat[c[0]], r = [c[0] === "mat" || c[0] === "?" ? T("") : T(+c[0]), T(c[1]), T(x.n), r2(x.net), r2(x.vat), r2(x.tot)];
+          if (months.length > 1) months.forEach(function(m){
+            var v = r2(list.filter(function(d){ return invCounted(d) && invMonthKey(d) === m && (d.cat || "?") === c[0]; }).reduce(function(a, d){ return a + invNet(d); }, 0));
+            r.push(v || "");
+          });
+          crow.push(r);
+        });
+        crow.push([{ v:"סה״כ הוצאות", s:6 }, "", "", { v:s.outNet, s:5 }, { v:s.outVat, s:5 }, { v:invSumTotal(list), s:5 }]);
+        crow.push([], [{ v:"יש הוצאות שמוכרות רק בחלקן (רכב, טלפון). את החלק המוכר קובעת רו״ח.", s:8 }]);
+        sheets.push({ name:"לפי סוג", cols:[8,34,10,14,14,14].concat(months.map(function(){ return 12; })), rows:crow });
+      } else {
+        /* By customer */
+        var byP = {}, order = [];
+        list.filter(invCounted).forEach(function(d){ var k = d.party || "בלי שם"; if (!byP[k]){ byP[k] = { net:0, vat:0, tot:0, open:0, n:0 }; order.push(k); } var x = byP[k]; x.net += invNet(d); x.vat += invVat(d); x.tot += invTotal(d); x.n++; if (invOpen(d)) x.open += invTotal(d); });
+        order.sort(function(a, b){ return byP[b].net - byP[a].net; });
+        var prow = [[{ v:"הכנסות לפי לקוח · " + scope, s:2 }], [], ["לקוח","מסמכים","לפני מע״מ","מע״מ","סה״כ","עוד מגיע לי"].map(function(x){ return { v:x, s:4 }; })];
+        order.forEach(function(k){ var x = byP[k]; prow.push([T(k), T(x.n), r2(x.net), r2(x.vat), r2(x.tot), r2(x.open) || ""]); });
+        prow.push([{ v:"סה״כ הכנסות", s:6 }, "", { v:s.inNet, s:5 }, { v:s.inVat, s:5 }, { v:invSumTotal(list), s:5 }, ""]);
+        sheets.push({ name:"לפי לקוח", cols:[34,10,14,12,14,14], rows:prow });
+      }
+      return sheets;
+    }
+    function invKindTag(p, kind){ return invKindName(kind) + " לרו״ח " + invPeriodTag(p); }
+    function invKindXlsx(p, kind){
+      if (!invKindList(p, kind).length){ toast("אין " + invKindName(kind) + " בתקופה הזו."); return; }
+      saveFile(invKindTag(p, kind) + ".xlsx", buildXlsx(invKindSheets(p, kind)));
+    }
+    function invKindZip(p, kind){
+      var list = invKindList(p, kind), jobs = [], names = {}, missing = 0;
+      if (!list.length){ toast("אין " + invKindName(kind) + " בתקופה הזו."); return; }
+      list.forEach(function(d){
+        var files = d.files || [];
+        if (!files.length && !d.nodoc) missing++;
+        files.forEach(function(f, i){
+          var nm = invFileName(d, f, i, files.length);
+          while (names[nm]) nm = nm.replace(/(\.[^.]+)$/, "_$1");
+          names[nm] = 1;
+          var dir = invFolder(d) + "/";
+          jobs.push(invFetch(f).then(function(b){ return b.arrayBuffer(); }).then(function(ab){ return { name:dir + nm, data:new Uint8Array(ab) }; }, function(){ return null; }));
+        });
+      });
+      if (!jobs.length){ toast("אין עדיין קבצים ב" + invKindName(kind) + " של התקופה הזו. יורדת רק הטבלה."); invKindXlsx(p, kind); return; }
+      toast("אוסף " + jobs.length + " קבצים של " + invKindName(kind) + "…");
+      var x = buildXlsx(invKindSheets(p, kind));
+      Promise.all([x.arrayBuffer()].concat(jobs)).then(function(r){
+        var files = [{ name:invKindTag(p, kind) + ".xlsx", data:new Uint8Array(r[0]) }].concat(r.slice(1).filter(Boolean));
+        var failed = r.length - 1 - (files.length - 1);
+        saveFile(invKindTag(p, kind) + ".zip", zipFiles(files, "application/zip"));
         if (failed || missing) setTimeout(function(){ toast((failed ? failed + " קבצים לא ירדו. " : "") + (missing ? missing + " מסמכים בלי קובץ מצורף (חלקם במייל)." : "")); }, 1800);
       });
     }
@@ -10886,6 +11001,16 @@
         invFetch(f).then(function(b){ return invReadFile(d, b); }).catch(function(){ toast("לא הצלחתי לקרוא את הקובץ."); }).then(function(){ S.invReading = null; render(); });
       },
       invXlsx: function(i, p){ invXlsx(p || S.invUi.period); },
+      invXlsxK: function(i, a){ var k = String(a || "").split("|"); invKindXlsx(k.slice(1).join("|") || S.invUi.period, k[0] === "in" ? "in" : "out"); },
+      invZipK: function(i, a){ var k = String(a || "").split("|"); invKindZip(k.slice(1).join("|") || S.invUi.period, k[0] === "in" ? "in" : "out"); },
+      invCpaK: function(i, a){
+        var k = String(a || "").split("|"), kind = k[0] === "in" ? "in" : "out", p = k.slice(1).join("|") || S.invUi.period;
+        var list = allInv().filter(function(d){ return invInPeriod(d, p) && !d.cpa && (kind === "in" ? d.dir === "in" : d.dir !== "in"); });
+        if (!list.length){ toast("כל ה" + invKindName(kind) + " כבר מסומנות שנשלחו."); return; }
+        if (!arm("invCpaK|" + kind + "|" + p)){ toast("לחיצה נוספת תסמן " + list.length + " מסמכי " + invKindName(kind) + " שנשלחו לרו״ח."); return; }
+        list.forEach(function(d){ d.cpa = today(); persist("inv/" + d.id, 0); });
+        toast("סומנו " + list.length + " מסמכי " + invKindName(kind) + " שנשלחו.");
+      },
       invZip: function(i, p){ invZip(p || S.invUi.period); },
       invCopy: function(i, a){ copy(a, "הועתק."); },
       docDel: function(did){ if (!arm("docDel|" + did)) return; delete S.docs[did]; Store.remove("docs/" + did); S.sheet = null; render(); toast("נמחק."); },
